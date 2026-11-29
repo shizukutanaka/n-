@@ -8,6 +8,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
+from nmesh import persist
 from nmesh.paths import nmesh_home
 
 COMPARABLE_PROMPT_TOKENS = 1024
@@ -156,13 +157,14 @@ class Telemetry:
         return list(loaded)
 
     def _read(self) -> list[Sample]:
-        try:
-            payload = json.loads(self.path.read_text(encoding="utf-8"))
-            values = payload.get("samples", []) if isinstance(payload, dict) else []
-            samples = (_parse_sample(item) for item in values)
-            return [item for item in samples if item is not None]
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        payload = persist.read_json_file(self.path)
+        if payload is None:
             return []
+        if not isinstance(payload, dict) or not isinstance(payload.get("samples"), list):
+            persist._warn(self.path)
+            return []
+        samples = (_parse_sample(item) for item in payload["samples"])
+        return [item for item in samples if item is not None]
 
     def record(self, sample: Sample) -> None:
         if not _finite_sample(sample):
