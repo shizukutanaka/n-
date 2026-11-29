@@ -3384,3 +3384,28 @@ def test_rewrite_launch_ignores_trailing_flag(catalog: list[ModelSpec]) -> None:
     rewritten = planner_core._rewrite_launch(service, 1, None)
     assert "-c" in rewritten.argv
     assert rewritten.argv[-1] == "1"  # appended --parallel slot count
+
+
+def test_load_plan_warns_for_corrupt_json(tmp_path, capsys) -> None:
+    path = tmp_path / "corrupt-plan.json"
+    path.write_text("{not valid json", encoding="utf-8")
+    assert load_plan(path) is None
+    assert path.name in capsys.readouterr().err
+
+
+def test_load_plan_warns_for_invalid_structure(
+    tmp_path, catalog: list[ModelSpec], capsys
+) -> None:
+    path = tmp_path / "invalid-structure-plan.json"
+    save_plan(build_plan(profile(64), catalog), path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["services"][0].update({"spec": "weird"})
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert load_plan(path) is None
+    assert path.name in capsys.readouterr().err
+
+
+def test_load_plan_missing_file_stays_silent(tmp_path, capsys) -> None:
+    path = tmp_path / "absent-plan.json"
+    assert load_plan(path) is None
+    assert capsys.readouterr().err == ""
