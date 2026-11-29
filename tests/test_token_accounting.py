@@ -37,6 +37,25 @@ def test_load_sums_ignores_non_utf8_tokens_file(tmp_path) -> None:
     assert load_sums("any") == Sums()
 
 
+def test_load_sums_corrupt_json_warns_and_returns_empty(tmp_path, capsys) -> None:
+    (tmp_path / "tokens.json").write_text("{not json", encoding="utf-8")
+    assert load_sums("any") == Sums()
+    assert "tokens.json" in capsys.readouterr().err
+
+
+def test_load_sums_invalid_structure_warns_and_returns_empty(tmp_path, capsys) -> None:
+    (tmp_path / "tokens.json").write_text(
+        json.dumps({"models": []}), encoding="utf-8"
+    )
+    assert load_sums("any") == Sums()
+    assert "tokens.json" in capsys.readouterr().err
+
+
+def test_load_sums_missing_file_is_empty_and_silent(tmp_path, capsys) -> None:
+    assert load_sums("any") == Sums()
+    assert capsys.readouterr().err == ""
+
+
 def test_split_and_default_estimate_preserve_heuristic() -> None:
     assert split_chars("日本語abc") == (3, 3)
     assert estimate_tokens("日本語") == 3
