@@ -48,6 +48,23 @@ def test_missing_file_is_silent(tmp_path: Path, capsys) -> None:
     assert capsys.readouterr().err == ""
 
 
+def test_read_results_cache_corrupt_file_warns(tmp_path: Path, capsys) -> None:
+    persist._warned.clear()
+    bad = tmp_path / "results-cache.json"
+    bad.write_text("{not json", encoding="utf-8")
+
+    assert persist.read_results_cache(bad, lambda value: value) == {}
+    assert "results-cache.json" in capsys.readouterr().err
+
+
+def test_read_results_cache_missing_file_is_silent(tmp_path: Path, capsys) -> None:
+    persist._warned.clear()
+    assert persist.read_results_cache(
+        tmp_path / "absent-results-cache.json", lambda value: value
+    ) == {}
+    assert capsys.readouterr().err == ""
+
+
 def test_loaders_surface_the_warning(tmp_path: Path, capsys) -> None:
     # A corrupt artifacts.json used to be silently discarded — every recorded
     # GGUF then failed the recorded-size integrity check and was re-downloaded.
