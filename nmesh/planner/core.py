@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
-from nmesh import __version__
+from nmesh import __version__, persist
 from nmesh.artifact import gguf_info, service_fingerprint
 from nmesh.artifacts import artifact_key
 from nmesh.bench.cache import BENCH_HARNESS_VERSION, BenchRecord, benchmark_key
@@ -3815,11 +3815,16 @@ def save_plan(plan: Plan, path: Path | None = None) -> Path:
 
 def load_plan(path: Path | None = None) -> Plan | None:
     target = path or (nmesh_home() / "plan.json")
+    payload = persist.read_json_file(target)
+    if payload is None:
+        return None
+    if not isinstance(payload, dict):
+        persist._warn(target)
+        return None
     try:
-        payload = json.loads(target.read_text(encoding="utf-8"))
-        return _plan_from_dict(payload) if isinstance(payload, dict) else None
-    except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError,
-            OverflowError):
+        return _plan_from_dict(payload)
+    except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+        persist._warn(target)
         return None
 
 
