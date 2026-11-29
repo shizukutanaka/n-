@@ -452,6 +452,32 @@ def test_state_round_trip_and_dedup(tmp_path: Path) -> None:
     assert load_state(tmp_path / "broken.json").seen_findings == {}
 
 
+def test_load_state_corrupt_file_warns_and_returns_empty(tmp_path: Path, capsys) -> None:
+    path = tmp_path / "corrupt-watch.json"
+    path.write_text("{ not valid json", encoding="utf-8")
+    loaded = load_state(path)
+    assert loaded.seen_items == {}
+    assert loaded.seen_findings == {}
+    assert loaded.last_run == ""
+    err = capsys.readouterr().err
+    assert "corrupt-watch.json" in err
+
+
+def test_load_state_invalid_structure_warns(tmp_path: Path, capsys) -> None:
+    path = tmp_path / "badshape-watch.json"
+    path.write_text(json.dumps({"version": 2}), encoding="utf-8")
+    loaded = load_state(path)
+    assert loaded.seen_items == {}
+    assert "badshape-watch.json" in capsys.readouterr().err
+
+
+def test_load_state_missing_file_is_silent(tmp_path: Path, capsys) -> None:
+    loaded = load_state(tmp_path / "absent-watch.json")
+    assert loaded.seen_items == {}
+    assert loaded.seen_findings == {}
+    assert capsys.readouterr().err == ""
+
+
 def test_draft_quality_is_null_and_missing_fields_are_explicit(tmp_path: Path) -> None:
     finding = Finding(
         "catalog_gap",
