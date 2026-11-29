@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from nmesh import persist
 from nmesh.paths import nmesh_home
 
 if TYPE_CHECKING:
@@ -159,11 +160,11 @@ def _coerce_sums(value: object) -> Sums:
 
 
 def _read() -> dict[str, Sums]:
-    try:
-        payload = json.loads(_path().read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+    payload = persist.read_json_file(_path())
+    if payload is None:
         return {}
     if not isinstance(payload, dict) or not isinstance(payload.get("models"), dict):
+        persist._warn(_path())
         return {}
     return {
         str(name): _coerce_sums(value)
