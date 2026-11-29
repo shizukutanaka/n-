@@ -96,6 +96,25 @@ def test_spec_record_save_load_round_trip(tmp_path) -> None:
     assert decide(restored) == (ALLOW, ALLOW)
 
 
+def test_load_cache_corrupt_json_warns_and_returns_empty(tmp_path, capsys) -> None:
+    path = tmp_path / "corrupt-spec.json"
+    path.write_text("{ not valid json", encoding="utf-8")
+    assert load_cache(path) == {}
+    assert "corrupt-spec.json" in capsys.readouterr().err
+
+
+def test_load_cache_invalid_structure_warns_and_returns_empty(tmp_path, capsys) -> None:
+    path = tmp_path / "badshape-spec.json"
+    path.write_text(json.dumps({"results": []}), encoding="utf-8")
+    assert load_cache(path) == {}
+    assert "badshape-spec.json" in capsys.readouterr().err
+
+
+def test_load_cache_missing_file_is_silent(tmp_path, capsys) -> None:
+    assert load_cache(tmp_path / "absent-spec.json") == {}
+    assert capsys.readouterr().err == ""
+
+
 def test_spec_evidence_is_inventoried_with_decision_and_remeasure(
     tmp_path, monkeypatch,
 ) -> None:

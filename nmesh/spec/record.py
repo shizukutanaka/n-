@@ -14,7 +14,6 @@ that exact combination allows it.
 
 from __future__ import annotations
 
-import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -24,7 +23,7 @@ from nmesh.evidence import demote_refuted
 from nmesh.orchestrate.measure import RoleIdentity
 from nmesh.orchestrate.record import role_key
 from nmesh.paths import nmesh_home
-from nmesh.persist import int_at_least, write_results_cache
+from nmesh.persist import int_at_least, read_results_cache, write_results_cache
 
 from .measure import (
     KIND_NONE,
@@ -197,19 +196,7 @@ def cache_path(path: Path | None = None) -> Path:
 
 
 def load_cache(path: Path | None = None) -> dict[str, SpecRecord]:
-    target = cache_path(path)
-    try:
-        payload = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, TypeError, ValueError):
-        return {}
-    results = payload.get("results") if isinstance(payload, Mapping) else None
-    if not isinstance(results, Mapping):
-        return {}
-    return {
-        str(key): parsed
-        for key, value in results.items()
-        if (parsed := _parse(value)) is not None
-    }
+    return read_results_cache(cache_path(path), _parse)
 
 
 def save(record: SpecRecord, path: Path | None = None) -> Path:
