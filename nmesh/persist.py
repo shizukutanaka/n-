@@ -77,18 +77,25 @@ def read_results_cache(
     target: Path, parse: Callable[[object], _RecordT | None]
 ) -> dict[str, _RecordT]:
     """Read a ``{"results": {key: record}}`` cache, skipping entries ``parse``
-    rejects; an unreadable or malformed file is an empty cache."""
+    rejects; an unreadable or malformed file warns once and is an empty cache."""
     try:
         payload = json.loads(target.read_text(encoding="utf-8"))
-        results = payload.get("results", {}) if isinstance(payload, dict) else {}
+        if not isinstance(payload, dict):
+            _warn(target)
+            return {}
+        results = payload.get("results", {})
         if not isinstance(results, dict):
+            _warn(target)
             return {}
         return {
             str(key): record
             for key, value in results.items()
             if (record := parse(value)) is not None
         }
+    except FileNotFoundError:
+        return {}
     except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        _warn(target)
         return {}
 
 
