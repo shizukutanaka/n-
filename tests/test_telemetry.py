@@ -95,6 +95,25 @@ def test_undecodable_json_is_empty(tmp_path) -> None:
     assert Telemetry(path).samples() == []
 
 
+def test_corrupt_json_warns_and_returns_empty(tmp_path, capsys) -> None:
+    path = tmp_path / "corrupt-telemetry.json"
+    path.write_text("{not json", encoding="utf-8")
+    assert Telemetry(path).samples() == []
+    assert "corrupt-telemetry.json" in capsys.readouterr().err
+
+
+def test_invalid_structure_warns_and_returns_empty(tmp_path, capsys) -> None:
+    path = tmp_path / "badshape-telemetry.json"
+    path.write_text(json.dumps([]), encoding="utf-8")
+    assert Telemetry(path).samples() == []
+    assert "badshape-telemetry.json" in capsys.readouterr().err
+
+
+def test_missing_file_is_empty_and_silent(tmp_path, capsys) -> None:
+    assert Telemetry(tmp_path / "absent-telemetry.json").samples() == []
+    assert capsys.readouterr().err == ""
+
+
 def test_nonfinite_samples_are_skipped_on_read(tmp_path) -> None:
     # json.loads accepts the Infinity/NaN literals json.dumps writes, so a
     # corrupted or hand-edited file can carry them; without validation they
