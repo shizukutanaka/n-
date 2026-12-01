@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from nmesh import persist
 from nmesh.net import bounded_read
 from nmesh.paths import nmesh_home
 
@@ -653,9 +654,12 @@ def installed(problems: list[str] | None = None) -> list[InstalledEngine]:
 
 def active() -> InstalledEngine | None:
     path = engines_dir() / "active.json"
+    if not path.exists():
+        return None
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(payload, dict):
+            persist._warn(path)
             return None
         manifest = payload.get("manifest")
         if isinstance(manifest, str):
@@ -663,9 +667,15 @@ def active() -> InstalledEngine | None:
         else:
             candidate = engines_dir() / str(payload["tag"]) / "manifest.json"
         if not candidate.exists():
+            persist._warn(path)
             return None
-        return _read_manifest(candidate)
+        try:
+            return _read_manifest(candidate)
+        except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+            persist._warn(candidate)
+            return None
     except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+        persist._warn(path)
         return None
 
 
