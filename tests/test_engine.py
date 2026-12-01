@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from nmesh import cli
+from nmesh import cli, persist
 from nmesh.runtime import engine
 
 ATOM = """
@@ -790,3 +790,112 @@ def test_installed_reports_unreadable_manifests(monkeypatch, tmp_path: Path) -> 
 
     # Without the sink the behaviour is unchanged: silently skipped.
     assert engine.installed() == []
+
+
+def _write_manifest(directory: Path) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    manifest = directory / "manifest.json"
+    manifest.write_text(
+        json.dumps({
+            "backend": "llamacpp",
+            "tag": directory.name,
+            "variant": "cpu",
+            "exe": str(directory / "llama-server"),
+            "version_line": None,
+            "sha256": "sha",
+            "asset": "asset.zip",
+            "installed_at": 0.0,
+            "flags": [],
+        }),
+        encoding="utf-8",
+    )
+    return manifest
+
+
+def test_active_corrupt_json_warns(monkeypatch, tmp_path: Path, capsys) -> None:
+    persist._warned.clear()
+    monkeypatch.setattr(engine, "engines_dir", lambda: tmp_path)
+    (tmp_path / "active.json").write_text("{not json", encoding="utf-8")
+
+    assert engine.active() is None
+    assert "active.json" in capsys.readouterr().err
+
+
+def test_active_non_dict_payload_warns(monkeypatch, tmp_path: Path, capsys) -> None:
+    persist._warned.clear()
+    monkeypatch.setattr(engine, "engines_dir", lambda: tmp_path)
+    (tmp_path / "active.json").write_text('["b10830"]', encoding="utf-8")
+
+    assert engine.active() is None
+    assert "active.json" in capsys.readouterr().err
+
+
+def test_active_empty_payload_warns(monkeypatch, tmp_path: Path, capsys) -> None:
+    persist._warned.clear()
+    monkeypatch.setattr(engine, "engines_dir", lambda: tmp_path)
+    (tmp_path / "active.json").write_text("{}", encoding="utf-8")
+
+    assert engine.active() is None
+    assert "active.json" in capsys.readouterr().err
+
+
+def test_active_dangling_tag_warns(monkeypatch, tmp_path: Path, capsys) -> None:
+    persist._warned.clear()
+    monkeypatch.setattr(engine, "engines_dir", lambda: tmp_path)
+    (tmp_path / "active.json").write_text(
+        json.dumps({"tag": "b10830"}), encoding="utf-8"
+    )
+
+    assert engine.active() is None
+    assert "active.json" in capsys.readouterr().err
+
+
+def test_active_missing_file_is_silent(monkeypatch, tmp_path: Path, capsys) -> None:
+    persist._warned.clear()
+    monkeypatch.setattr(engine, "engines_dir", lambda: tmp_path)
+
+    assert engine.active() is None
+    assert capsys.readouterr().err == ""
+
+
+def test_active_warning_is_once_per_path(monkeypatch, tmp_path: Path, capsys) -> None:
+    persist._warned.clear()
+    monkeypatch.setattr(engine, "engines_dir", lambda: tmp_path)
+    (tmp_path / "active.json").write_text("{not json", encoding="utf-8")
+
+    assert engine.active() is None
+    assert "active.json" in capsys.readouterr().err
+    assert engine.active() is None
+    assert capsys.readouterr().err == ""
+
+
+def test_active_unreadable_manifest_warns_manifest_path(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    persist._warned.clear()
+    monkeypatch.setattr(engine, "engines_dir", lambda: tmp_path)
+    target = tmp_path / "b10830"
+    target.mkdir()
+    (target / "manifest.json").write_text("{not json", encoding="utf-8")
+    (tmp_path / "active.json").write_text(
+        json.dumps({"tag": "b10830"}), encoding="utf-8"
+    )
+
+    assert engine.active() is None
+    err = capsys.readouterr().err
+    assert "manifest.json" in err
+    assert "active.json" not in err
+
+
+def test_active_valid_round_trip_is_silent(monkeypatch, tmp_path: Path, capsys) -> None:
+    persist._warned.clear()
+    monkeypatch.setattr(engine, "engines_dir", lambda: tmp_path)
+    _write_manifest(tmp_path / "b10830")
+    (tmp_path / "active.json").write_text(
+        json.dumps({"tag": "b10830"}), encoding="utf-8"
+    )
+
+    item = engine.active()
+    assert item is not None
+    assert item.tag == "b10830"
+    assert capsys.readouterr().err == ""
