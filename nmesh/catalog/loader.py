@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -65,6 +66,12 @@ class ModelSpec:
 _MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
+def _catalog_int(value: object, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{field} must be an integer")
+    return value
+
+
 def _model_from_mapping(
     item: object, problems: list[str] | None = None
 ) -> ModelSpec | None:
@@ -94,32 +101,41 @@ def _model_from_mapping(
             if str(value).strip()
         ) or ("en",)
         quality_value = item["quality"]
-        quality = None if quality_value is None else float(quality_value)
+        if quality_value is None:
+            quality = None
+        elif (
+            isinstance(quality_value, bool)
+            or not isinstance(quality_value, (int, float))
+            or not math.isfinite(float(quality_value))
+        ):
+            raise ValueError("quality must be a finite number or null")
+        else:
+            quality = float(quality_value)
         spec = ModelSpec(
             id=str(item["id"]),
             family=str(item["family"]),
-            params=int(item["params"]),
-            n_layers=int(item["n_layers"]),
-            n_heads=int(item["n_heads"]),
-            n_kv_heads=int(item["n_kv_heads"]),
-            head_dim=int(item["head_dim"]),
-            hidden_size=int(item["hidden_size"]),
-            max_context=int(item["max_context"]),
+            params=_catalog_int(item["params"], "params"),
+            n_layers=_catalog_int(item["n_layers"], "n_layers"),
+            n_heads=_catalog_int(item["n_heads"], "n_heads"),
+            n_kv_heads=_catalog_int(item["n_kv_heads"], "n_kv_heads"),
+            head_dim=_catalog_int(item["head_dim"], "head_dim"),
+            hidden_size=_catalog_int(item["hidden_size"], "hidden_size"),
+            max_context=_catalog_int(item["max_context"], "max_context"),
             roles=[str(role) for role in roles_value],
             quality=quality,
             license=str(item["license"]),
             sources={str(key): str(value) for key, value in sources_value.items()},
             languages=languages,
             pooling=str(item.get("pooling", "")),
-            vocab_size=int(item.get("vocab_size", 0)),
+            vocab_size=_catalog_int(item.get("vocab_size", 0), "vocab_size"),
             head_layout=str(item.get("head_layout", "separate")),
-            kv_layers=int(item.get("kv_layers", 0)),
-            sliding_window=int(item.get("sliding_window", 0)),
-            sliding_window_pattern=int(item.get("sliding_window_pattern", 0)),
-            active_params=int(item.get("active_params", 0)),
-            moe_expert_params=int(item.get("moe_expert_params", 0)),
-            n_moe_layers=int(item.get("n_moe_layers", 0)),
-            recurrent_state_bytes=int(item.get("recurrent_state_bytes", 0)),
+            kv_layers=_catalog_int(item.get("kv_layers", 0), "kv_layers"),
+            sliding_window=_catalog_int(item.get("sliding_window", 0), "sliding_window"),
+            sliding_window_pattern=_catalog_int(item.get("sliding_window_pattern", 0), "sliding_window_pattern"),
+            active_params=_catalog_int(item.get("active_params", 0), "active_params"),
+            moe_expert_params=_catalog_int(item.get("moe_expert_params", 0), "moe_expert_params"),
+            n_moe_layers=_catalog_int(item.get("n_moe_layers", 0), "n_moe_layers"),
+            recurrent_state_bytes=_catalog_int(item.get("recurrent_state_bytes", 0), "recurrent_state_bytes"),
         )
     except (TypeError, ValueError, OverflowError) as error:
         reject(str(error))
