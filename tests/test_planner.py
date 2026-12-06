@@ -427,6 +427,69 @@ def test_catalog_quality_null_is_explicit_and_invalid_quality_is_rejected() -> N
     assert _model_from_mapping(missing) is None
 
 
+def test_catalog_rejects_non_integer_dimension_types() -> None:
+    base = {
+        "id": "candidate",
+        "family": "Candidate",
+        "params": 1,
+        "n_layers": 1,
+        "n_heads": 1,
+        "n_kv_heads": 1,
+        "head_dim": 1,
+        "hidden_size": 1,
+        "max_context": 1,
+        "roles": ["chat"],
+        "quality": None,
+        "license": "apache",
+        "sources": {"hf": "org/candidate"},
+    }
+    int_fields = (
+        "params", "n_layers", "n_heads", "n_kv_heads",
+        "head_dim", "hidden_size", "max_context",
+        "vocab_size", "kv_layers", "sliding_window",
+        "sliding_window_pattern", "active_params",
+        "moe_expert_params", "n_moe_layers", "recurrent_state_bytes",
+    )
+    for field in int_fields:
+        for bad in (True, 1.0, 1.9, "100"):
+            assert _model_from_mapping({**base, field: bad}) is None, (field, bad)
+    assert _model_from_mapping({
+        **base,
+        "vocab_size": 32000,
+        "kv_layers": 1,
+        "sliding_window": 4096,
+        "sliding_window_pattern": 6,
+        "active_params": 1,
+        "moe_expert_params": 1,
+        "n_moe_layers": 1,
+        "recurrent_state_bytes": 1,
+    }) is not None
+
+
+def test_catalog_quality_requires_finite_numeric_value() -> None:
+    base = {
+        "id": "candidate",
+        "family": "Candidate",
+        "params": 1,
+        "n_layers": 1,
+        "n_heads": 1,
+        "n_kv_heads": 1,
+        "head_dim": 1,
+        "hidden_size": 1,
+        "max_context": 1,
+        "roles": ["chat"],
+        "quality": None,
+        "license": "apache",
+        "sources": {"hf": "org/candidate"},
+    }
+    for bad in (math.nan, math.inf, -math.inf, True, False, "80"):
+        assert _model_from_mapping({**base, "quality": bad}) is None, bad
+    for good in (None, 45, 45.5):
+        model = _model_from_mapping({**base, "quality": good})
+        assert model is not None, good
+        assert model.quality == good
+
+
 def test_catalog_rejects_non_positive_dimensions() -> None:
     base = {
         "id": "candidate",
