@@ -72,6 +72,12 @@ def _catalog_int(value: object, field: str) -> int:
     return value
 
 
+def _catalog_str(value: object, field: str) -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{field} must be a string")
+    return value
+
+
 def _model_from_mapping(
     item: object, problems: list[str] | None = None
 ) -> ModelSpec | None:
@@ -95,10 +101,13 @@ def _model_from_mapping(
         languages_value = item.get("languages", ["en"])
         if not isinstance(languages_value, list):
             languages_value = ["en"]
+        language_values = [
+            _catalog_str(value, "languages element") for value in languages_value
+        ]
         languages = tuple(
-            str(value).strip().lower().split("-", 1)[0].split("_", 1)[0]
-            for value in languages_value
-            if str(value).strip()
+            value.strip().lower().split("-", 1)[0].split("_", 1)[0]
+            for value in language_values
+            if value.strip()
         ) or ("en",)
         quality_value = item["quality"]
         if quality_value is None:
@@ -112,8 +121,8 @@ def _model_from_mapping(
         else:
             quality = float(quality_value)
         spec = ModelSpec(
-            id=str(item["id"]),
-            family=str(item["family"]),
+            id=_catalog_str(item["id"], "id"),
+            family=_catalog_str(item["family"], "family"),
             params=_catalog_int(item["params"], "params"),
             n_layers=_catalog_int(item["n_layers"], "n_layers"),
             n_heads=_catalog_int(item["n_heads"], "n_heads"),
@@ -121,14 +130,17 @@ def _model_from_mapping(
             head_dim=_catalog_int(item["head_dim"], "head_dim"),
             hidden_size=_catalog_int(item["hidden_size"], "hidden_size"),
             max_context=_catalog_int(item["max_context"], "max_context"),
-            roles=[str(role) for role in roles_value],
+            roles=[_catalog_str(role, "roles element") for role in roles_value],
             quality=quality,
-            license=str(item["license"]),
-            sources={str(key): str(value) for key, value in sources_value.items()},
+            license=_catalog_str(item["license"], "license"),
+            sources={
+                _catalog_str(key, "sources key"): _catalog_str(value, "sources value")
+                for key, value in sources_value.items()
+            },
             languages=languages,
-            pooling=str(item.get("pooling", "")),
+            pooling=_catalog_str(item.get("pooling", ""), "pooling"),
             vocab_size=_catalog_int(item.get("vocab_size", 0), "vocab_size"),
-            head_layout=str(item.get("head_layout", "separate")),
+            head_layout=_catalog_str(item.get("head_layout", "separate"), "head_layout"),
             kv_layers=_catalog_int(item.get("kv_layers", 0), "kv_layers"),
             sliding_window=_catalog_int(item.get("sliding_window", 0), "sliding_window"),
             sliding_window_pattern=_catalog_int(item.get("sliding_window_pattern", 0), "sliding_window_pattern"),

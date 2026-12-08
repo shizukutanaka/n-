@@ -232,3 +232,64 @@ def test_catalog_item_rejects_non_finite_numeric_fields() -> None:
     problems: list[str] = []
     assert _model_from_mapping(item, problems) is None
     assert problems and "bad-model" in problems[0]
+
+
+def _valid_catalog_item() -> dict:
+    return {
+        "id": "string-model", "family": "f", "params": 1,
+        "n_layers": 1, "n_heads": 1, "n_kv_heads": 1, "head_dim": 1,
+        "hidden_size": 1, "max_context": 1, "roles": ["chat"],
+        "quality": 1.0, "license": "MIT", "sources": {"hf": "x/y"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("patch", "field"),
+    [
+        ({"id": 123}, "id"),
+        ({"family": 123}, "family"),
+        ({"license": 123}, "license"),
+        ({"roles": [123]}, "roles element"),
+        ({"sources": {"hf": {"repo": "x/y"}}}, "sources value"),
+        ({"sources": {123: "x/y"}}, "sources key"),
+        ({"languages": [123]}, "languages element"),
+        ({"pooling": 123}, "pooling"),
+        ({"head_layout": 123}, "head_layout"),
+    ],
+)
+def test_catalog_item_rejects_non_string_fields(patch: dict, field: str) -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item.update(patch)
+    problems: list[str] = []
+
+    assert _model_from_mapping(item, problems) is None
+    assert problems
+    assert f"{field} must be a string" in problems[0]
+
+
+def test_catalog_item_accepts_string_fields() -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item.update(
+        {
+            "roles": ["chat", "embed"],
+            "languages": ["en-US", "ja"],
+            "pooling": "mean",
+            "head_layout": "interleaved",
+        }
+    )
+    problems: list[str] = []
+
+    spec = _model_from_mapping(item, problems)
+
+    assert spec is not None
+    assert problems == []
+    assert spec.id == "string-model"
+    assert spec.roles == ["chat", "embed"]
+    assert spec.sources == {"hf": "x/y"}
+    assert spec.languages == ("en", "ja")
+    assert spec.pooling == "mean"
+    assert spec.head_layout == "interleaved"
