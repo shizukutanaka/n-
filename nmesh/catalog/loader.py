@@ -199,10 +199,17 @@ def _read_models(path: Path, problems: list[str] | None = None) -> list[ModelSpe
             problems.append(f"{path}: catalog top level is not a list")
         return []
     models: list[ModelSpec] = []
+    seen: dict[str, int] = {}
     for index, item in enumerate(payload):
         entry_problems: list[str] = []
         model = _model_from_mapping(item, entry_problems)
         if model is not None:
+            if model.id in seen and problems is not None:
+                problems.append(
+                    f"{path}: entry {index}: duplicate id '{model.id}' "
+                    f"shadows entry {seen[model.id]} in the same file"
+                )
+            seen.setdefault(model.id, index)
             models.append(model)
         elif problems is not None:
             for reason in entry_problems:
