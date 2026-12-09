@@ -213,6 +213,62 @@ def test_load_catalog_ignores_non_utf8_user_models(tmp_path) -> None:
     assert load_catalog(user_path=user)
 
 
+def _catalog_yaml(params: int, model_id: str = "dup-model") -> str:
+    return (
+        f"- id: {model_id}\n"
+        "  family: f\n"
+        f"  params: {params}\n"
+        "  n_layers: 1\n"
+        "  n_heads: 1\n"
+        "  n_kv_heads: 1\n"
+        "  head_dim: 1\n"
+        "  hidden_size: 1\n"
+        "  max_context: 1\n"
+        "  roles: [chat]\n"
+        "  quality: 1.0\n"
+        "  license: MIT\n"
+        "  sources: {hf: x/y}\n"
+    )
+
+
+def test_load_catalog_reports_duplicate_id_within_one_file(tmp_path) -> None:
+    bundled = tmp_path / "bundled.yaml"
+    bundled.write_text("[]\n", encoding="utf-8")
+    user = tmp_path / "models.yaml"
+    user.write_text(
+        _catalog_yaml(111) + _catalog_yaml(222), encoding="utf-8"
+    )
+    problems: list[str] = []
+
+    models = load_catalog(bundled_path=bundled, user_path=user, problems=problems)
+
+    matches = [model for model in models if model.id == "dup-model"]
+    assert len(matches) == 1
+    # The later entry still wins; the shadowing is now reported, not silent.
+    assert matches[0].params == 222
+    assert len(problems) == 1
+    assert "duplicate id 'dup-model'" in problems[0]
+    assert "entry 1" in problems[0]
+    assert "entry 0" in problems[0]
+
+
+def test_load_catalog_user_override_of_bundled_id_is_not_a_problem(
+    tmp_path,
+) -> None:
+    bundled = tmp_path / "bundled.yaml"
+    bundled.write_text(_catalog_yaml(111), encoding="utf-8")
+    user = tmp_path / "models.yaml"
+    user.write_text(_catalog_yaml(222), encoding="utf-8")
+    problems: list[str] = []
+
+    models = load_catalog(bundled_path=bundled, user_path=user, problems=problems)
+
+    matches = [model for model in models if model.id == "dup-model"]
+    assert len(matches) == 1
+    assert matches[0].params == 222
+    assert problems == []
+
+
 def test_load_profile_rejects_non_utf8_file(tmp_path) -> None:
     bad = tmp_path / "profile.json"
     bad.write_bytes(b"\xff\xfegarbage")
