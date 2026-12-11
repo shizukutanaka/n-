@@ -100,7 +100,8 @@ def _model_from_mapping(
             return None
         languages_value = item.get("languages", ["en"])
         if not isinstance(languages_value, list):
-            languages_value = ["en"]
+            reject("languages must be a list")
+            return None
         language_values = [
             _catalog_str(value, "languages element") for value in languages_value
         ]
