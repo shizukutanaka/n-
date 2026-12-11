@@ -349,3 +349,56 @@ def test_catalog_item_accepts_string_fields() -> None:
     assert spec.languages == ("en", "ja")
     assert spec.pooling == "mean"
     assert spec.head_layout == "interleaved"
+
+
+@pytest.mark.parametrize(
+    "languages",
+    [
+        "ja",
+        123,
+        {"en": True},
+        None,
+        ("en", "ja"),
+        1.5,
+        True,
+    ],
+)
+def test_catalog_item_rejects_non_list_languages(languages) -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item["languages"] = languages
+    problems: list[str] = []
+
+    assert _model_from_mapping(item, problems) is None
+    assert problems
+    assert "languages must be a list" in problems[0]
+    assert "string-model" in problems[0]
+
+
+def test_catalog_item_missing_languages_defaults_to_en() -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    assert "languages" not in item
+    problems: list[str] = []
+
+    spec = _model_from_mapping(item, problems)
+
+    assert spec is not None
+    assert problems == []
+    assert spec.languages == ("en",)
+
+
+def test_catalog_item_accepts_languages_list() -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item["languages"] = ["ja"]
+    problems: list[str] = []
+
+    spec = _model_from_mapping(item, problems)
+
+    assert spec is not None
+    assert problems == []
+    assert spec.languages == ("ja",)
