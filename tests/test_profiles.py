@@ -402,3 +402,41 @@ def test_catalog_item_accepts_languages_list() -> None:
     assert spec is not None
     assert problems == []
     assert spec.languages == ("ja",)
+
+
+@pytest.mark.parametrize(
+    "languages",
+    [
+        ["-"],
+        ["_"],
+        [""],
+        [" ", "ja"],
+    ],
+)
+def test_catalog_item_rejects_languages_elements_normalizing_to_empty(
+    languages: list[str],
+) -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item["languages"] = languages
+    problems: list[str] = []
+
+    assert _model_from_mapping(item, problems) is None
+    assert problems
+    assert "languages element normalizes to an empty language tag" in problems[0]
+    assert "string-model" in problems[0]
+
+
+def test_catalog_item_normalizes_regional_languages() -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item["languages"] = ["en-US", "ja"]
+    problems: list[str] = []
+
+    spec = _model_from_mapping(item, problems)
+
+    assert spec is not None
+    assert problems == []
+    assert spec.languages == ("en", "ja")
