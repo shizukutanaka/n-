@@ -105,11 +105,14 @@ def _model_from_mapping(
         language_values = [
             _catalog_str(value, "languages element") for value in languages_value
         ]
-        languages = tuple(
+        normalized_languages = [
             value.strip().lower().split("-", 1)[0].split("_", 1)[0]
             for value in language_values
-            if value.strip()
-        ) or ("en",)
+        ]
+        if any(not value for value in normalized_languages):
+            reject("languages element normalizes to an empty language tag")
+            return None
+        languages = tuple(normalized_languages) or ("en",)
         quality_value = item["quality"]
         if quality_value is None:
             quality = None
