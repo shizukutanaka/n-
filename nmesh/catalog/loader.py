@@ -124,6 +124,8 @@ def _model_from_mapping(
             raise ValueError("quality must be a finite number or null")
         else:
             quality = float(quality_value)
+            if not 0.0 <= quality <= 100.0:
+                raise ValueError("quality must be between 0 and 100 or null")
         spec = ModelSpec(
             id=_catalog_str(item["id"], "id"),
             family=_catalog_str(item["family"], "family"),

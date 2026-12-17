@@ -299,6 +299,37 @@ def _valid_catalog_item() -> dict:
     }
 
 
+@pytest.mark.parametrize("quality", [150, -20, 100.5])
+def test_catalog_item_rejects_quality_outside_zero_to_hundred(quality: float) -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item["quality"] = quality
+    problems: list[str] = []
+
+    assert _model_from_mapping(item, problems) is None
+    assert problems
+    assert "quality must be between 0 and 100 or null" in problems[0]
+    assert "string-model" in problems[0]
+
+
+@pytest.mark.parametrize("quality", [0, 100, None])
+def test_catalog_item_accepts_quality_range_endpoints_and_none(
+    quality: float | None,
+) -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item["quality"] = quality
+    problems: list[str] = []
+
+    spec = _model_from_mapping(item, problems)
+
+    assert spec is not None
+    assert problems == []
+    assert spec.quality == (float(quality) if quality is not None else None)
+
+
 @pytest.mark.parametrize(
     ("patch", "field"),
     [
