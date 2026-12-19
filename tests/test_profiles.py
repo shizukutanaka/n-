@@ -376,6 +376,61 @@ def test_catalog_item_accepts_zero_kv_layers_as_unset() -> None:
     assert spec.kv_layers == 0
 
 
+_PARTIAL_TOTAL_CASES = (
+    ("n_moe_layers", "n_layers", 4),
+    ("active_params", "params", 10),
+    ("moe_expert_params", "params", 10),
+    ("n_kv_heads", "n_heads", 8),
+)
+
+
+@pytest.mark.parametrize(
+    ("partial_field", "total_field", "total_value"),
+    _PARTIAL_TOTAL_CASES,
+)
+def test_catalog_item_rejects_partial_quantities_above_totals(
+    partial_field: str,
+    total_field: str,
+    total_value: int,
+) -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item.update({"params": 10, "n_layers": 4, "n_heads": 8})
+    item[partial_field] = total_value + 1
+    problems: list[str] = []
+
+    assert _model_from_mapping(item, problems) is None
+    assert problems
+    assert f"{partial_field} must not exceed {total_field}" in problems[0]
+    assert f"{partial_field}={total_value + 1}" in problems[0]
+    assert f"{total_field}={total_value}" in problems[0]
+    assert "string-model" in problems[0]
+
+
+@pytest.mark.parametrize(
+    ("partial_field", "total_field", "total_value"),
+    _PARTIAL_TOTAL_CASES,
+)
+def test_catalog_item_accepts_partial_quantities_equal_to_totals(
+    partial_field: str,
+    total_field: str,
+    total_value: int,
+) -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item.update({"params": 10, "n_layers": 4, "n_heads": 8})
+    item[partial_field] = total_value
+    problems: list[str] = []
+
+    spec = _model_from_mapping(item, problems)
+
+    assert spec is not None
+    assert problems == []
+    assert getattr(spec, partial_field) == total_value
+
+
 @pytest.mark.parametrize(
     ("patch", "field"),
     [

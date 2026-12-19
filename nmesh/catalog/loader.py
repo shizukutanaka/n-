@@ -183,6 +183,30 @@ def _model_from_mapping(
             f"(kv_layers={spec.kv_layers}, n_layers={spec.n_layers})"
         )
         return None
+    if spec.n_moe_layers > spec.n_layers:
+        reject(
+            "n_moe_layers must not exceed n_layers "
+            f"(n_moe_layers={spec.n_moe_layers}, n_layers={spec.n_layers})"
+        )
+        return None
+    if spec.active_params > spec.params:
+        reject(
+            "active_params must not exceed params "
+            f"(active_params={spec.active_params}, params={spec.params})"
+        )
+        return None
+    if spec.moe_expert_params > spec.params:
+        reject(
+            "moe_expert_params must not exceed params "
+            f"(moe_expert_params={spec.moe_expert_params}, params={spec.params})"
+        )
+        return None
+    if spec.n_kv_heads > spec.n_heads:
+        reject(
+            "n_kv_heads must not exceed n_heads "
+            f"(n_kv_heads={spec.n_kv_heads}, n_heads={spec.n_heads})"
+        )
+        return None
     if _MODEL_ID.fullmatch(spec.id) is None:
         reject("id contains filename-unsafe characters")
         return None
