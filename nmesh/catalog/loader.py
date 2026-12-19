@@ -177,6 +177,12 @@ def _model_from_mapping(
     ):
         reject("non-positive or negative dimensions")
         return None
+    if spec.kv_layers > spec.n_layers:
+        reject(
+            "kv_layers must not exceed n_layers "
+            f"(kv_layers={spec.kv_layers}, n_layers={spec.n_layers})"
+        )
+        return None
     if _MODEL_ID.fullmatch(spec.id) is None:
         reject("id contains filename-unsafe characters")
         return None

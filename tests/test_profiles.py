@@ -330,6 +330,52 @@ def test_catalog_item_accepts_quality_range_endpoints_and_none(
     assert spec.quality == (float(quality) if quality is not None else None)
 
 
+def test_catalog_item_rejects_kv_layers_above_n_layers() -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item["n_layers"] = 2
+    item["kv_layers"] = 999
+    problems: list[str] = []
+
+    assert _model_from_mapping(item, problems) is None
+    assert problems
+    assert "kv_layers must not exceed n_layers" in problems[0]
+    assert "kv_layers=999" in problems[0]
+    assert "n_layers=2" in problems[0]
+    assert "string-model" in problems[0]
+
+
+def test_catalog_item_accepts_kv_layers_equal_to_n_layers() -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item["n_layers"] = 2
+    item["kv_layers"] = 2
+    problems: list[str] = []
+
+    spec = _model_from_mapping(item, problems)
+
+    assert spec is not None
+    assert problems == []
+    assert spec.kv_layers == 2
+
+
+def test_catalog_item_accepts_zero_kv_layers_as_unset() -> None:
+    from nmesh.catalog.loader import _model_from_mapping
+
+    item = _valid_catalog_item()
+    item["n_layers"] = 2
+    item["kv_layers"] = 0
+    problems: list[str] = []
+
+    spec = _model_from_mapping(item, problems)
+
+    assert spec is not None
+    assert problems == []
+    assert spec.kv_layers == 0
+
+
 @pytest.mark.parametrize(
     ("patch", "field"),
     [
