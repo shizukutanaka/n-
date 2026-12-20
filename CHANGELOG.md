@@ -115,6 +115,7 @@
 ### Fixed
 - **plan.json の非文字列・非整数・非 bool が `str()`/`int()`/`bool()` で黙って別値化されていた問題を修正**: `argv: [null]` は `"None"`、`shared_daemon: "false"` は `True`、`port: true` は `1`、`parallel_slots: 1.5` は `1` として受理され、そのまま supervisor の spawn・ヘルス判定・スワップ/採用判定に入っていました。plan.json はユーザ編集可能な実行入力なので、保存スキーマの型どおりであることを読込時に検証し、不正値は `warn.plan_unreadable` を伴う既存の拒否経路（再計画）へ送ります。生成される argv/env の意味は変わらないため LAUNCH_REVISION は据え置きです
 - **破損した caps.json のエントリが再プローブされず誤った capabilities として使われていた問題を修正**: `flags` に文字列があると文字集合へ分解され、`gpu_devices` にスカラがあると「GPU なしと確認済み」の空タプルへ黙って変換され、llama.cpp のフラグ発行判定（N3）や GPU 層判定を歪めていました。キャッシュエントリは書込み側と同じ型スキーマを満たす場合だけ使い、不正なエントリはバイナリを再プローブして正しい観測値で上書きします
+- **engine manifest/active.json の非文字列フィールドが `str()` で黙って別値化されていた問題を修正**: `exe: 0` は `Path("0")`、`active.json` の `tag: 0` は `"0"` として受理され、インストール済みエンジンの実行ファイル解決や active エンジン選択がファイル内容と異なる値へ変わっていました。マニフェストの文字列フィールド・flags 要素・active tag を型どおり検証し、不正なものは既存の unreadable-manifest/active 警告経路で除外します
 - gateway: 同じ並列スロット数のプランを再読込しても、実行中リクエストの limiter token を失わず、設定上限を一時的に超えないように修正
 - gateway: ストリーミング上流の `aread()`／`aclose()` がキャンセルされても、実行数・スワップゲート・スロットの解放が漏れないように修正
 - gateway: 委譲経路でも proxy と同じサービス単位の直列化を行い、実行数登録と `admin/unload`／keep-alive 回収の間に停止される競合を防止
