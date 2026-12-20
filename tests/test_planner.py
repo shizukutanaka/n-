@@ -744,6 +744,38 @@ def test_load_plan_rejects_corrupt_numeric_fields(
     assert load_plan(path) is None
 
 
+@pytest.mark.parametrize(
+    "patch",
+    [
+        lambda payload: payload["services"][0]["launch"].update({"argv": [None]}),
+        lambda payload: payload["services"][0]["launch"]["env"].update({"NMESH_TEST": 0}),
+        lambda payload: payload["services"][0]["launch"].update({"shared_daemon": "false"}),
+        lambda payload: payload["services"][0].update({"port": True}),
+        lambda payload: payload["services"][0].update({"context": 1.5}),
+        lambda payload: payload["services"][0].update({"gpu_indices": [True]}),
+        lambda payload: payload["services"][0].update({"roles": [None]}),
+        lambda payload: payload["services"][0]["memory"].update({"parallel_slots": 1.5}),
+        lambda payload: payload["services"][0]["memory"].update({"moe_layers": 1.5}),
+        lambda payload: payload["policy"].update({"roles": [None]}),
+        lambda payload: payload.update({"runnable": "false"}),
+    ],
+    ids=[
+        "launch-argv-none", "launch-env-int", "shared-daemon-string",
+        "port-bool", "context-float", "gpu-index-bool", "service-role-none",
+        "memory-slots-float", "memory-moe-layers-float", "policy-role-none",
+        "runnable-string",
+    ],
+)
+def test_load_plan_rejects_type_coerced_values(
+    tmp_path, catalog: list[ModelSpec], patch
+) -> None:
+    path = _saved_plan(tmp_path, catalog)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    patch(payload)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert load_plan(path) is None
+
+
 def test_explicit_models_restrict_roles_and_warn_for_unknown() -> None:
     selected = ModelSpec(
         "selected", "test", 500_000_000, 24, 16, 2, 64, 1024,
