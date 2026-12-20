@@ -812,6 +812,47 @@ def _write_manifest(directory: Path) -> Path:
     return manifest
 
 
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("backend", None),
+        ("tag", None),
+        ("variant", None),
+        ("exe", 0),
+        ("version_line", 1),
+        ("sha256", None),
+        ("asset", None),
+        ("flags", [None]),
+    ],
+)
+def test_installed_rejects_type_coerced_manifest_fields(
+    monkeypatch, tmp_path: Path, field: str, value: object
+) -> None:
+    monkeypatch.setattr(engine, "engines_dir", lambda: tmp_path)
+    manifest = _write_manifest(tmp_path / "b10830")
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    payload[field] = value
+    manifest.write_text(json.dumps(payload), encoding="utf-8")
+
+    problems: list[str] = []
+    assert engine.installed(problems) == []
+    assert len(problems) == 1
+
+
+def test_active_rejects_non_string_tag(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    persist._warned.clear()
+    monkeypatch.setattr(engine, "engines_dir", lambda: tmp_path)
+    _write_manifest(tmp_path / "0")
+    (tmp_path / "active.json").write_text(
+        json.dumps({"tag": 0}), encoding="utf-8"
+    )
+
+    assert engine.active() is None
+    assert "active.json" in capsys.readouterr().err
+
+
 def test_active_corrupt_json_warns(monkeypatch, tmp_path: Path, capsys) -> None:
     persist._warned.clear()
     monkeypatch.setattr(engine, "engines_dir", lambda: tmp_path)

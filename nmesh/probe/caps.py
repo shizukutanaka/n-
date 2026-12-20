@@ -123,13 +123,28 @@ def llamacpp_caps(
         payload = json.loads(target.read_text(encoding="utf-8"))
         cached = payload.get("entries", {}).get(key)
         if isinstance(cached, dict):
+            binary_value = cached["binary"]
+            version_value = cached.get("version")
+            flags_value = cached.get("flags")
+            devices_value = cached.get("gpu_devices")
+            if not isinstance(binary_value, str):
+                raise TypeError("cached caps binary must be a string")
+            if version_value is not None and not isinstance(version_value, str):
+                raise TypeError("cached caps version must be a string or null")
+            if not isinstance(flags_value, list) or not all(
+                isinstance(flag, str) for flag in flags_value
+            ):
+                raise TypeError("cached caps flags must be a list of strings")
+            if devices_value is not None and (
+                not isinstance(devices_value, list)
+                or not all(isinstance(device, str) for device in devices_value)
+            ):
+                raise TypeError("cached caps gpu_devices must be a list or null")
             return BackendCaps(
-                str(cached["binary"]),
-                str(cached["version"]) if cached.get("version") else None,
-                frozenset(str(flag) for flag in cached.get("flags", [])),
-                tuple(str(device) for device in cached["gpu_devices"])
-                if isinstance(cached.get("gpu_devices"), list)
-                else None if cached.get("gpu_devices") is None else (),
+                binary_value,
+                version_value,
+                frozenset(flags_value),
+                tuple(devices_value) if devices_value is not None else None,
             )
     except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError):
         pass

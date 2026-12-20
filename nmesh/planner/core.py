@@ -3611,9 +3611,63 @@ def build_plan(profile: HardwareProfile, catalog: Sequence[ModelSpec],
 
 
 def _string_list(value: object) -> list[str]:
-    if not isinstance(value, list):
-        raise TypeError("expected a list")
-    return [str(item) for item in value]
+    if not isinstance(value, list) or any(
+        not isinstance(item, str) for item in value
+    ):
+        raise TypeError("expected a list of strings")
+    return list(value)
+
+
+def _string_value(value: object, name: str) -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{name} must be a string")
+    return value
+
+
+def _bool_value(value: object, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError(f"{name} must be a boolean")
+    return value
+
+
+def _int_value(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be an integer")
+    return value
+
+
+def _finite_float(value: object, name: str) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+    ):
+        raise TypeError(f"{name} must be a finite number")
+    return float(value)
+
+
+def _memory_float_field(
+    values: dict[str, object], name: str, default: float | None = None
+) -> float:
+    if name not in values:
+        if default is not None:
+            return default
+        raise TypeError(f"Missing memory {name}")
+    value = _finite_float(values[name], f"memory {name}")
+    if value < 0:
+        raise ValueError(f"Invalid memory {name}")
+    return value
+
+
+def _string_dict(value: object, name: str) -> dict[str, str]:
+    if not isinstance(value, dict):
+        raise TypeError(f"{name} must be an object")
+    result: dict[str, str] = {}
+    for key, item in value.items():
+        if not isinstance(key, str) or not isinstance(item, str):
+            raise TypeError(f"{name} must map strings to strings")
+        result[key] = item
+    return result
 
 
 def _plan_from_dict(data: dict[str, object]) -> Plan:
@@ -3623,45 +3677,46 @@ def _plan_from_dict(data: dict[str, object]) -> Plan:
     profile = profile_from_dict(pd)
     profile_warnings = pd.get("warnings", [])
     profile_params = pd.get("warning_params", [])
-    profile = replace(
-        profile,
-        warnings=(
-            [str(item) for item in profile_warnings]
-            if isinstance(profile_warnings, list)
-            else []
-        ),
-        warning_params=(
-            [
-                {str(key): str(value) for key, value in params.items()}
-                if isinstance(params, dict)
-                else {}
-                for params in profile_params
-            ]
-            if isinstance(profile_params, list)
-            else []
-        ),
-    )
+    warnings = _string_list(profile_warnings)
+    if not isinstance(profile_params, list):
+        raise TypeError("Invalid profile warning params")
+    params: list[dict[str, str]] = []
+    for item in profile_params:
+        params.append(_string_dict(item, "profile warning params"))
+    profile = replace(profile, warnings=warnings, warning_params=params)
+
     pol = data["policy"]
     if not isinstance(pol, dict):
         raise TypeError("Invalid policy")
-    policy = Policy([str(x) for x in pol["roles"]], float(pol["min_decode_tps"]),
-                    int(pol["max_context"]) if pol["max_context"] is not None else None,
-                    str(pol["prefer"]), float(pol["allow_download_gb"]),
-                    str(pol.get("kv_quant", "f16")), str(pol.get("budget_source", "total")),
-                    int(pol["parallel_slots"]) if pol.get("parallel_slots") is not None else None,
-                    str(pol.get("lang", "en")),
-                    tuple(str(x) for x in pol.get("languages", [])),
-                    tuple(str(x) for x in pol.get("model_ids", [])),
-                    bool(pol.get("eval_evidence", True)),
-                    str(pol.get("spec", "none")),
-                    str(pol.get("spec_draft", "")),
-                    int(pol.get("spec_n_max", 3)),
-                    bool(pol.get("ignore_spec_evidence", False)),
-                    bool(pol.get("roles_explicit", False)),
-                    int(pol.get("sleep_idle_seconds", 0)),
-                    int(pol.get("cache_reuse", 0)),
-                    bool(pol.get("context_shift", False)),
-                )
+    max_context = pol["max_context"]
+    parallel_slots = pol.get("parallel_slots")
+    policy = Policy(
+        _string_list(pol["roles"]),
+        _finite_float(pol["min_decode_tps"], "policy min_decode_tps"),
+        None if max_context is None else _int_value(max_context, "policy max_context"),
+        _string_value(pol["prefer"], "policy prefer"),
+        _finite_float(pol["allow_download_gb"], "policy allow_download_gb"),
+        _string_value(pol.get("kv_quant", "f16"), "policy kv_quant"),
+        _string_value(pol.get("budget_source", "total"), "policy budget_source"),
+        None if parallel_slots is None else _int_value(
+            parallel_slots, "policy parallel_slots"
+        ),
+        _string_value(pol.get("lang", "en"), "policy lang"),
+        tuple(_string_list(pol.get("languages", []))),
+        tuple(_string_list(pol.get("model_ids", []))),
+        _bool_value(pol.get("eval_evidence", True), "policy eval_evidence"),
+        _string_value(pol.get("spec", "none"), "policy spec"),
+        _string_value(pol.get("spec_draft", ""), "policy spec_draft"),
+        _int_value(pol.get("spec_n_max", 3), "policy spec_n_max"),
+        _bool_value(
+            pol.get("ignore_spec_evidence", False),
+            "policy ignore_spec_evidence",
+        ),
+        _bool_value(pol.get("roles_explicit", False), "policy roles_explicit"),
+        _int_value(pol.get("sleep_idle_seconds", 0), "policy sleep_idle_seconds"),
+        _int_value(pol.get("cache_reuse", 0), "policy cache_reuse"),
+        _bool_value(pol.get("context_shift", False), "policy context_shift"),
+    )
     services_raw = data["services"]
     if not isinstance(services_raw, list):
         raise TypeError("Invalid services")
@@ -3673,45 +3728,124 @@ def _plan_from_dict(data: dict[str, object]) -> Plan:
         md, ld = sd["memory"], sd["launch"]
         if not isinstance(md, dict) or not isinstance(ld, dict):
             raise TypeError("Invalid nested data")
-        memory_values = {str(k): v for k, v in md.items()}
-        memory_values["n_gpu_layers"] = int(memory_values["n_gpu_layers"])
-        memory_values["parallel_slots"] = int(memory_values.get("parallel_slots", 1))
-        memory_values["n_cpu_moe"] = int(memory_values.get("n_cpu_moe", 0))
-        for byte_field in ("weight_bytes", "per_layer_bytes", "kv_bytes_per_tok",
-                           "kv_cache_bytes", "compute_overhead", "total_bytes",
-                           "vram_budget", "ram_budget", "disk_needed",
-                           "cpu_bytes", "gpu_bytes", "moe_expert_bytes_per_layer",
-                           "recurrent_state_bytes"):
-            byte_raw = memory_values.get(byte_field, 0.0)
-            if (isinstance(byte_raw, bool)
-                    or not isinstance(byte_raw, (int, float))
-                    or not math.isfinite(float(byte_raw))
-                    or float(byte_raw) < 0):
-                raise ValueError(f"Invalid memory {byte_field}")
-        if (memory_values["n_gpu_layers"] < 0 or memory_values["parallel_slots"] < 1
-                or memory_values["n_cpu_moe"] < 0
-                or int(memory_values.get("moe_layers", 0)) < 0):
+        memory_values: dict[str, object] = {}
+        for key, value in md.items():
+            if not isinstance(key, str):
+                raise TypeError("Invalid memory field")
+            memory_values[key] = value
+        required_byte_fields = {
+            "weight_bytes", "per_layer_bytes", "kv_bytes_per_tok",
+            "kv_cache_bytes", "compute_overhead", "total_bytes",
+            "vram_budget", "ram_budget", "disk_needed",
+        }
+        optional_byte_fields = {
+            "cpu_bytes", "gpu_bytes", "moe_expert_bytes_per_layer",
+            "recurrent_state_bytes",
+        }
+        integer_fields = {
+            "n_gpu_layers", "parallel_slots", "n_cpu_moe", "moe_layers",
+        }
+        unknown_memory_fields = (
+            set(memory_values) - required_byte_fields - optional_byte_fields
+            - integer_fields
+        )
+        if unknown_memory_fields:
+            raise TypeError("Invalid memory field")
+
+        memory_n_gpu_layers = _int_value(
+            memory_values["n_gpu_layers"], "memory n_gpu_layers"
+        )
+        memory_parallel_slots = _int_value(
+            memory_values.get("parallel_slots", 1), "memory parallel_slots"
+        )
+        memory_n_cpu_moe = _int_value(
+            memory_values.get("n_cpu_moe", 0), "memory n_cpu_moe"
+        )
+        memory_moe_layers = _int_value(
+            memory_values.get("moe_layers", 0), "memory moe_layers"
+        )
+        if (memory_n_gpu_layers < 0 or memory_parallel_slots < 1
+                or memory_n_cpu_moe < 0 or memory_moe_layers < 0):
             raise ValueError("Invalid service memory")
-        memory = MemoryEstimate(**memory_values)
-        service_spec = str(sd.get("spec", "none"))
-        service_kv_quant = str(sd.get("kv_quant", "f16"))
+        memory = MemoryEstimate(
+            weight_bytes=_memory_float_field(memory_values, "weight_bytes"),
+            per_layer_bytes=_memory_float_field(
+                memory_values, "per_layer_bytes"
+            ),
+            kv_bytes_per_tok=_memory_float_field(
+                memory_values, "kv_bytes_per_tok"
+            ),
+            kv_cache_bytes=_memory_float_field(
+                memory_values, "kv_cache_bytes"
+            ),
+            compute_overhead=_memory_float_field(
+                memory_values, "compute_overhead"
+            ),
+            total_bytes=_memory_float_field(memory_values, "total_bytes"),
+            vram_budget=_memory_float_field(memory_values, "vram_budget"),
+            ram_budget=_memory_float_field(memory_values, "ram_budget"),
+            disk_needed=_memory_float_field(memory_values, "disk_needed"),
+            cpu_bytes=_memory_float_field(memory_values, "cpu_bytes", 0.0),
+            gpu_bytes=_memory_float_field(memory_values, "gpu_bytes", 0.0),
+            n_gpu_layers=memory_n_gpu_layers,
+            parallel_slots=memory_parallel_slots,
+            n_cpu_moe=memory_n_cpu_moe,
+            moe_expert_bytes_per_layer=_memory_float_field(
+                memory_values, "moe_expert_bytes_per_layer", 0.0
+            ),
+            moe_layers=memory_moe_layers,
+            recurrent_state_bytes=_memory_float_field(
+                memory_values, "recurrent_state_bytes", 0.0
+            ),
+        )
+        service_spec = _string_value(sd.get("spec", "none"), "service spec")
+        service_kv_quant = _string_value(sd.get("kv_quant", "f16"), "service kv_quant")
         if service_spec not in KINDS:
             raise ValueError("Invalid service spec")
-        if service_spec == "draft" and not str(sd.get("spec_draft", "")).strip():
+        spec_draft = _string_value(sd.get("spec_draft", ""), "service spec_draft")
+        if service_spec == "draft" and not spec_draft.strip():
             raise ValueError("spec_draft is required for draft speculation")
         if service_kv_quant not in ("f16", "q8_0"):
             raise ValueError("Invalid service kv_quant")
+        argv = _string_list(ld["argv"])
+        if not argv:
+            raise ValueError("Invalid service launch argv")
+        health_url = ld["health_url"]
+        if health_url is not None:
+            health_url = _string_value(health_url, "service health_url")
+            if not health_url:
+                raise ValueError("Invalid service health_url")
         launch = LaunchSpec(
-            [str(x) for x in ld["argv"]], {str(k): str(v) for k, v in ld["env"].items()},
-            str(ld["health_url"]) if ld["health_url"] else None, bool(ld.get("shared_daemon", False)),
+            argv,
+            _string_dict(ld["env"], "service launch env"),
+            health_url,
+            _bool_value(ld.get("shared_daemon", False), "service shared_daemon"),
         )
-        context = int(sd["context"])
-        port = int(sd["port"])
-        gpu_indices = [int(x) for x in sd["gpu_indices"]]
-        n_gpu_layers = int(sd["n_gpu_layers"]) if sd["n_gpu_layers"] is not None else None
-        split = tuple(int(x) for x in sd.get("tensor_split", []) or ())
-        decode_tps = float(sd["decode_tps"]) if sd["decode_tps"] is not None else None
-        n_cpu_moe = int(sd.get("n_cpu_moe", 0))
+        context = _int_value(sd["context"], "service context")
+        port = _int_value(sd["port"], "service port")
+        gpu_indices_raw = sd["gpu_indices"]
+        if not isinstance(gpu_indices_raw, list):
+            raise TypeError("Invalid service gpu_indices")
+        gpu_indices = [
+            _int_value(value, "service gpu_indices") for value in gpu_indices_raw
+        ]
+        n_gpu_layers_raw = sd["n_gpu_layers"]
+        n_gpu_layers = (
+            None if n_gpu_layers_raw is None
+            else _int_value(n_gpu_layers_raw, "service n_gpu_layers")
+        )
+        split_raw = sd.get("tensor_split", [])
+        if not isinstance(split_raw, list):
+            raise TypeError("Invalid service tensor_split")
+        split = tuple(
+            _int_value(value, "service tensor_split") for value in split_raw
+        )
+        decode_raw = sd["decode_tps"]
+        decode_tps = (
+            None if decode_raw is None
+            else _finite_float(decode_raw, "service decode_tps")
+        )
+        n_cpu_moe = _int_value(sd.get("n_cpu_moe", 0), "service n_cpu_moe")
         if context <= 0:
             raise ValueError("Invalid service context")
         if not 1 <= port <= 65535:
@@ -3724,44 +3858,64 @@ def _plan_from_dict(data: dict[str, object]) -> Plan:
             raise ValueError("Invalid service n_cpu_moe")
         if any(ratio <= 0 for ratio in split):
             raise ValueError("Invalid service tensor_split")
-        if decode_tps is not None and not math.isfinite(decode_tps):
+        if decode_tps is not None and decode_tps < 0:
             raise ValueError("Invalid service decode_tps")
+        download_repo = sd.get("download_repo")
+        if download_repo is not None:
+            download_repo = _string_value(download_repo, "service download_repo")
         services.append(PlannedService(
-            str(sd["name"]), [str(x) for x in sd["roles"]], str(sd["model_id"]),
-            str(sd.get("model_ref", sd["model_id"])),
-            str(sd["download_repo"]) if sd.get("download_repo") is not None else None,
-            str(sd["quant"]), str(sd["backend"]),
+            _string_value(sd["name"], "service name"),
+            _string_list(sd["roles"]),
+            _string_value(sd["model_id"], "service model_id"),
+            _string_value(sd.get("model_ref", sd["model_id"]), "service model_ref"),
+            download_repo,
+            _string_value(sd["quant"], "service quant"),
+            _string_value(sd["backend"], "service backend"),
             context, port, gpu_indices,
-            n_gpu_layers, bool(sd["resident"]),
+            n_gpu_layers, _bool_value(sd["resident"], "service resident"),
             memory,
             decode_tps,
-            bool(sd["estimated"]),
+            _bool_value(sd["estimated"], "service estimated"),
             launch,
-            tuple(str(x) for x in sd.get("languages", ["en"])),
+            tuple(_string_list(sd.get("languages", ["en"]))),
             kv_quant=service_kv_quant,
             spec=service_spec,
-            spec_draft=str(sd.get("spec_draft", "")),
+            spec_draft=spec_draft,
             n_cpu_moe=n_cpu_moe,
             tensor_split=split,
-            sleep_mode=bool(sd.get("sleep_mode", False)),
+            sleep_mode=_bool_value(sd.get("sleep_mode", False), "service sleep_mode"),
         ))
     rd = data["routing"]
     if not isinstance(rd, dict):
         raise TypeError("Invalid routing")
-    routing = RoutingRules(str(rd["mode"]), {str(k): str(v) for k, v in rd["role_to_service"].items()},
-                           {str(k): str(v) for k, v in rd["aliases"].items()})
-    total_download_value = data["total_download_bytes"]
-    if isinstance(total_download_value, bool) or not isinstance(
-        total_download_value, (int, float, str)
-    ):
-        raise TypeError("Invalid total_download_bytes")
+    routing = RoutingRules(
+        _string_value(rd["mode"], "routing mode"),
+        _string_dict(rd["role_to_service"], "routing role_to_service"),
+        _string_dict(rd["aliases"], "routing aliases"),
+    )
+    total_download_value = _int_value(
+        data["total_download_bytes"], "total_download_bytes"
+    )
+    if total_download_value < 0:
+        raise ValueError("Invalid total_download_bytes")
+    launch_revision = _int_value(data.get("launch_revision", 0), "launch_revision")
+    if launch_revision < 0:
+        raise ValueError("Invalid launch_revision")
     return Plan(
-        str(data["created_at"]), str(data["nmesh_version"]), profile, Tier(str(data["tier"])),
-        policy, services, _string_list(data["swap_group"]), routing,
-        _string_list(data["warnings"]), _string_list(data["install_hints"]),
-        int(total_download_value), bool(data.get("runnable", True)),
+        _string_value(data["created_at"], "created_at"),
+        _string_value(data["nmesh_version"], "nmesh_version"),
+        profile,
+        Tier(_string_value(data["tier"], "tier")),
+        policy,
+        services,
+        _string_list(data["swap_group"]),
+        routing,
+        _string_list(data["warnings"]),
+        _string_list(data["install_hints"]),
+        total_download_value,
+        _bool_value(data.get("runnable", True), "runnable"),
         _string_list(data.get("missing_backends", [])),
-        int(str(data.get("launch_revision", 0)) or 0),
+        launch_revision,
     )
 
 

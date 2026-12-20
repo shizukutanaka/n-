@@ -429,22 +429,31 @@ def _manifest_number(value: object) -> float:
     return float(value)
 
 
+def _manifest_string(value: object, field: str) -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"invalid engine manifest {field}")
+    return value
+
+
 def _from_manifest(payload: dict[str, object]) -> InstalledEngine:
     flags = payload.get("flags", [])
-    if not isinstance(flags, list):
+    if not isinstance(flags, list) or not all(
+        isinstance(flag, str) for flag in flags
+    ):
         raise TypeError("invalid engine manifest flags")
+    version_line = payload.get("version_line")
+    if version_line is not None and not isinstance(version_line, str):
+        raise TypeError("invalid engine manifest version_line")
     return InstalledEngine(
-        backend=str(payload.get("backend", "llamacpp")),
-        tag=str(payload["tag"]),
-        variant=str(payload["variant"]),
-        exe=Path(str(payload["exe"])),
-        version_line=(
-            str(payload["version_line"]) if payload.get("version_line") else None
-        ),
-        sha256=str(payload["sha256"]),
-        asset=str(payload["asset"]),
+        backend=_manifest_string(payload.get("backend", "llamacpp"), "backend"),
+        tag=_manifest_string(payload["tag"], "tag"),
+        variant=_manifest_string(payload["variant"], "variant"),
+        exe=Path(_manifest_string(payload["exe"], "exe")),
+        version_line=version_line,
+        sha256=_manifest_string(payload["sha256"], "sha256"),
+        asset=_manifest_string(payload["asset"], "asset"),
         installed_at=_manifest_number(payload["installed_at"]),
-        flags=tuple(str(flag) for flag in flags),
+        flags=tuple(flags),
     )
 
 
@@ -665,7 +674,10 @@ def active() -> InstalledEngine | None:
         if isinstance(manifest, str):
             candidate = Path(manifest)
         else:
-            candidate = engines_dir() / str(payload["tag"]) / "manifest.json"
+            tag = payload["tag"]
+            if not isinstance(tag, str):
+                raise TypeError("active engine tag must be a string")
+            candidate = engines_dir() / tag / "manifest.json"
         if not candidate.exists():
             persist._warn(path)
             return None

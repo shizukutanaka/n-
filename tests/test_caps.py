@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 
@@ -45,6 +46,34 @@ def test_caps_cache_hits_and_invalidates_on_size_and_mtime(tmp_path, monkeypatch
     llamacpp_caps(str(binary), cache)
     assert len(calls) == 9
     assert cache.exists()
+
+
+def test_malformed_caps_cache_entry_is_reprobed(tmp_path, monkeypatch) -> None:
+    binary = tmp_path / "llama-server"
+    binary.write_bytes(b"one")
+    cache = tmp_path / "caps.json"
+    stat = binary.stat()
+    key = f"{binary.resolve()}|{stat.st_size}|{stat.st_mtime_ns}"
+    cache.write_text(json.dumps({"entries": {key: {
+        "binary": str(binary),
+        "version": "cached",
+        "flags": "--parallel",
+        "gpu_devices": 0,
+    }}}), encoding="utf-8")
+    calls: list[list[str]] = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if "--list-devices" in command:
+            return subprocess.CompletedProcess(command, 0, "Available devices:\n  gpu0\n", "")
+        return subprocess.CompletedProcess(command, 0, "--parallel N  slots\n", "")
+
+    monkeypatch.setattr("nmesh.probe.caps.subprocess.run", run)
+    caps = llamacpp_caps(str(binary), cache)
+    assert caps is not None
+    assert caps.flags == frozenset({"--parallel"})
+    assert caps.gpu_devices == ("gpu0",)
+    assert calls
 
 
 def test_caps_missing_binary_is_unknown(tmp_path) -> None:
