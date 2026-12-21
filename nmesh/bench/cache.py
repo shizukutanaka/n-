@@ -9,7 +9,7 @@ from pathlib import Path
 
 from nmesh.bench.epoch import refutes
 from nmesh.paths import nmesh_home
-from nmesh.persist import read_json_file, write_json_atomic
+from nmesh.persist import finite_number, int_at_least, read_json_file, write_json_atomic
 
 BenchCache = dict[str, float]
 BENCH_HARNESS_VERSION = "bench-v2"
@@ -109,9 +109,23 @@ def _legacy(value: object) -> BenchRecord | None:
     )
 
 
+def _finite_float(value: object) -> float:
+    if not finite_number(value):
+        raise ValueError("bench cache number must be a finite int or float")
+    return float(value)
+
+
 def _optional_float(value: object) -> float | None:
-    """``None`` stays ``None``; anything else must convert with ``float``."""
-    return None if value is None else float(value)  # type: ignore[arg-type]
+    """``None`` stays ``None``; anything else must be a finite number."""
+    if value is None:
+        return None
+    return _finite_float(value)
+
+
+def _int_at_least(value: object, minimum: int) -> int:
+    if not int_at_least(value, minimum):
+        raise ValueError("bench cache count must be an int at least the minimum")
+    return value
 
 
 def _record(value: object) -> BenchRecord | None:
@@ -121,13 +135,17 @@ def _record(value: object) -> BenchRecord | None:
     if not isinstance(value, dict):
         return None
     try:
-        sessions = tuple(float(item) for item in value["sessions"])
-        rejected = tuple(float(item) for item in value.get("rejected", ()))
-        tps = float(value["tps"])
-        minimum = float(value["decode_tps_min"])
-        maximum = float(value["decode_tps_max"])
-        runs = int(value["runs"])
-        passes = int(value["passes"])
+        raw_sessions = value["sessions"]
+        raw_rejected = value.get("rejected", [])
+        if not isinstance(raw_sessions, list) or not isinstance(raw_rejected, list):
+            return None
+        sessions = tuple(_finite_float(item) for item in raw_sessions)
+        rejected = tuple(_finite_float(item) for item in raw_rejected)
+        tps = _finite_float(value["tps"])
+        minimum = _finite_float(value["decode_tps_min"])
+        maximum = _finite_float(value["decode_tps_max"])
+        runs = _int_at_least(value["runs"], 1)
+        passes = _int_at_least(value["passes"], 1)
         ratio = _optional_float(value.get("control_ratio"))
         last_ratio = _optional_float(value.get("last_control_ratio"))
         last_min = _optional_float(value.get("last_rejected_min"))

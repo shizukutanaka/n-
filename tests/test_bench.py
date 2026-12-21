@@ -258,6 +258,49 @@ def test_bench_cache_rejects_non_finite_run_counts(tmp_path) -> None:
     assert set(load_records(cache)) == {"record_ok"}
 
 
+def test_bench_cache_rejects_coerced_measurement_types(tmp_path) -> None:
+    from nmesh.bench import load_records
+
+    record = {
+        "tps": 12.0,
+        "decode_tps_min": 10.0,
+        "decode_tps_max": 14.0,
+        "runs": 3,
+        "passes": 2,
+        "control_ratio": 1.0,
+        "stable": True,
+        "measured_at": "now",
+        "harness": "bench-v2",
+        "sessions": [12.0],
+        "rejected": [11.0],
+    }
+    cache = tmp_path / "bench.json"
+    cache.write_text(
+        json.dumps({
+            "record_string_tps": {**record, "tps": "12.0"},
+            "record_string_runs": {**record, "runs": "3"},
+            "record_bool_passes": {**record, "passes": True},
+            "record_float_runs": {**record, "runs": 2.9},
+            "record_float_passes": {**record, "passes": 1.2},
+            "record_string_ratio": {**record, "control_ratio": "1.0"},
+            "record_string_session": {**record, "sessions": ["12.0"]},
+            "record_string_rejected": {**record, "rejected": ["11.0"]},
+            "record_int_numbers": {
+                **record,
+                "tps": 12,
+                "decode_tps_min": 10,
+                "decode_tps_max": 14,
+                "control_ratio": 1,
+                "sessions": [12],
+                "rejected": [11],
+            },
+            "record_ok": record,
+        }),
+        encoding="utf-8",
+    )
+    assert set(load_records(cache)) == {"record_int_numbers", "record_ok"}
+
+
 def test_cosine_rejects_ragged_vectors() -> None:
     import pytest
 
