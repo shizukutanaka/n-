@@ -135,6 +135,12 @@ def _path() -> Path:
     return nmesh_home() / "tokens.json"
 
 
+def _finite_float(value: object) -> float:
+    if not persist.finite_number(value):
+        raise ValueError("token calibration sum must be a finite number")
+    return float(value)
+
+
 def _coerce_sums(value: object) -> Sums:
     if not isinstance(value, dict):
         return Sums()
@@ -144,16 +150,23 @@ def _coerce_sums(value: object) -> Sums:
     if not required.issubset(value):
         return Sums()
     try:
+        raw_n = value["n"]
+        if (
+            not isinstance(raw_n, int)
+            or isinstance(raw_n, bool)
+            or not persist.finite_number(raw_n)
+        ):
+            return Sums()
         return Sums(
-            n=max(0, int(value.get("n", 0))),
-            s_cc=float(value.get("s_cc", 0.0)),
-            s_co=float(value.get("s_co", 0.0)),
-            s_oo=float(value.get("s_oo", 0.0)),
-            s_ct=float(value.get("s_ct", 0.0)),
-            s_ot=float(value.get("s_ot", 0.0)),
-            s_c=float(value.get("s_c", 0.0)),
-            s_o=float(value.get("s_o", 0.0)),
-            s_t=float(value.get("s_t", 0.0)),
+            n=raw_n if persist.int_at_least(raw_n, 0) else 0,
+            s_cc=_finite_float(value["s_cc"]),
+            s_co=_finite_float(value["s_co"]),
+            s_oo=_finite_float(value["s_oo"]),
+            s_ct=_finite_float(value["s_ct"]),
+            s_ot=_finite_float(value["s_ot"]),
+            s_c=_finite_float(value["s_c"]),
+            s_o=_finite_float(value["s_o"]),
+            s_t=_finite_float(value["s_t"]),
         )
     except (TypeError, ValueError, OverflowError):
         return Sums()
