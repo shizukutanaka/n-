@@ -31,6 +31,24 @@ from nmesh.runtime import RuntimeStatus
 from .test_planner import profile
 from .test_telemetry import _gateway_plan, _TelemetryHandler
 
+_SUM_FIELDS = ("s_cc", "s_co", "s_oo", "s_ct", "s_ot", "s_c", "s_o", "s_t")
+
+
+def _sums_payload(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "n": 1,
+        "s_cc": 0.0,
+        "s_co": 0.0,
+        "s_oo": 0.0,
+        "s_ct": 0.0,
+        "s_ot": 0.0,
+        "s_c": 0.0,
+        "s_o": 0.0,
+        "s_t": 0.0,
+    }
+    payload.update(overrides)
+    return payload
+
 
 def test_load_sums_ignores_non_utf8_tokens_file(tmp_path) -> None:
     (tmp_path / "tokens.json").write_bytes(b"\xff\xfegarbage")
@@ -345,6 +363,56 @@ def test_load_sums_ignores_non_finite_sample_count(monkeypatch, tmp_path: Path) 
         }},
     }))
     assert load_sums("m") == Sums()
+
+
+def test_load_sums_rejects_huge_integer_sample_count(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("NMESH_HOME", str(tmp_path))
+    (tmp_path / "tokens.json").write_text(json.dumps({
+        "models": {"m": _sums_payload(n=10**400)},
+    }), encoding="utf-8")
+    assert load_sums("m") == Sums()
+    assert calibration_for("m") == Calibration(1.0, 0.25, 0, False)
+
+
+def test_load_sums_rejects_non_finite_sum_fields(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("NMESH_HOME", str(tmp_path))
+    models: dict[str, object] = {"ok": _sums_payload()}
+    for field in _SUM_FIELDS:
+        for label, bad in (
+            ("inf", float("inf")),
+            ("neginf", float("-inf")),
+            ("nan", float("nan")),
+        ):
+            models[f"{field}_{label}"] = _sums_payload(**{field: bad})
+    (tmp_path / "tokens.json").write_text(
+        json.dumps({"models": models}), encoding="utf-8"
+    )
+    for name in models:
+        if name != "ok":
+            assert load_sums(name) == Sums()
+    assert load_sums("ok") == Sums(n=1)
+
+
+def test_load_sums_rejects_coerced_field_types(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("NMESH_HOME", str(tmp_path))
+    models: dict[str, object] = {"ok": _sums_payload()}
+    for field in ("n", *_SUM_FIELDS):
+        models[f"{field}_string"] = _sums_payload(**{field: "1"})
+        models[f"{field}_bool"] = _sums_payload(**{field: True})
+    models["n_float"] = _sums_payload(n=1.0)
+    (tmp_path / "tokens.json").write_text(
+        json.dumps({"models": models}), encoding="utf-8"
+    )
+    for name in models:
+        if name != "ok":
+            assert load_sums(name) == Sums()
+    assert load_sums("ok") == Sums(n=1)
 
 
 def test_prompt_calibration_ignores_nonfinite_usage(monkeypatch) -> None:
