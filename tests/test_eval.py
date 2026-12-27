@@ -1133,6 +1133,36 @@ def test_eval_cache_round_trip_and_corrupt_file(tmp_path) -> None:
     assert load_eval_cache(tmp_path / "missing.json") == {}
 
 
+def test_eval_cache_skips_huge_integer_fields(tmp_path) -> None:
+    # A hand-edited cache can carry an integer too large to convert to
+    # float; the record must be skipped, not leak an OverflowError that
+    # discards the whole cache.
+    path = tmp_path / "eval.json"
+    valid = {
+        "model_id": "model",
+        "quant": "f16",
+        "backend": "llamacpp",
+        "n_tasks": 1,
+        "passed": 1,
+        "pass_rate": 1.0,
+        "by_category": {},
+        "at": 4.0,
+    }
+    huge = dict(valid, pass_rate=10**400)
+    path.write_text(
+        json.dumps({"results": {"huge": huge, "valid": valid}}),
+        encoding="utf-8",
+    )
+    loaded = load_eval_cache(path)
+    assert set(loaded) == {"valid"}
+    assert loaded["valid"].pass_rate == 1.0
+    huge_at = dict(valid, at=10**400)
+    path.write_text(
+        json.dumps({"results": {"huge": huge_at}}), encoding="utf-8",
+    )
+    assert load_eval_cache(path) == {}
+
+
 def test_eval_cache_keeps_suites_separate(tmp_path) -> None:
     path = tmp_path / "eval.json"
     core = EvalRun("model", "f16", "llamacpp", 16, 8, 0.5, {}, [], 1.0,

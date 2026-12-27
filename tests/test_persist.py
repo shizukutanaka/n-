@@ -104,6 +104,8 @@ def test_deeply_nested_file_warns_instead_of_recursing(tmp_path: Path, capsys) -
         (float("nan"), False),
         (float("inf"), False),
         (float("-inf"), False),
+        (10**400, False),
+        (-(10**400), False),
         ("1", False),
         (None, False),
     ],

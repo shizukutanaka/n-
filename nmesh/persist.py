@@ -63,11 +63,15 @@ def _warn(target: Path) -> None:
 
 def finite_number(value: object) -> TypeGuard[float]:
     """True for a non-bool int or float that is finite."""
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-    )
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        # An int too large to convert to float is not a usable finite
+        # number; rejecting it here keeps every caller from leaking the
+        # OverflowError math.isfinite raises for it.
+        return False
 
 
 _RecordT = TypeVar("_RecordT")
@@ -94,7 +98,7 @@ def read_results_cache(
         }
     except FileNotFoundError:
         return {}
-    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+    except (OSError, json.JSONDecodeError, TypeError, ValueError, OverflowError):
         _warn(target)
         return {}
 
