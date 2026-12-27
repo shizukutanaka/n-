@@ -232,6 +232,19 @@ def test_bench_cache_rejects_non_finite_measurements(tmp_path) -> None:
     assert set(records) == {"legacy_ok", "record_ok"}
 
 
+def test_bench_cache_rejects_huge_integer_measurements(tmp_path) -> None:
+    from nmesh.bench import load_records
+
+    cache = tmp_path / "bench.json"
+    cache.write_text(
+        json.dumps({"legacy_huge": 10**400, "legacy_ok": 9.5}),
+        encoding="utf-8",
+    )
+    records = load_records(cache)
+    assert set(records) == {"legacy_ok"}
+    assert records["legacy_ok"].tps == 9.5
+
+
 def test_bench_cache_rejects_non_finite_run_counts(tmp_path) -> None:
     from nmesh.bench import load_records
 

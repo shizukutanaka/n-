@@ -562,6 +562,14 @@ def test_delegation_record_round_trip_defaults_and_validation(tmp_path: Path) ->
             encoding="utf-8",
         )
         assert load_cache(path) == {}
+    # A huge integer in a ratio field must skip the record, not overflow
+    # out of the load and discard every other record with it.
+    huge = dict(legacy, verifier_accuracy=10**400)
+    path.write_text(
+        json.dumps({"results": {"huge": huge, "key": legacy}}),
+        encoding="utf-8",
+    )
+    assert set(load_cache(path)) == {"key"}
 
 
 def test_orchestrate_measure_rejects_embed_only_fallback_worker(

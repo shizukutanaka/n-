@@ -65,6 +65,22 @@ def test_read_results_cache_missing_file_is_silent(tmp_path: Path, capsys) -> No
     assert capsys.readouterr().err == ""
 
 
+def test_read_results_cache_parse_overflow_warns(tmp_path: Path, capsys) -> None:
+    # A parse callback that overflows on a hand-edited huge integer must
+    # degrade to the warned empty cache, not crash the load.
+    persist._warned.clear()
+    target = tmp_path / "overflow-cache.json"
+    target.write_text(
+        json.dumps({"results": {"k": 10**400}}), encoding="utf-8"
+    )
+
+    def parse(value: object) -> object:
+        raise OverflowError("int too large to convert to float")
+
+    assert persist.read_results_cache(target, parse) == {}
+    assert "overflow-cache.json" in capsys.readouterr().err
+
+
 def test_loaders_surface_the_warning(tmp_path: Path, capsys) -> None:
     # A corrupt artifacts.json used to be silently discarded — every recorded
     # GGUF then failed the recorded-size integrity check and was re-downloaded.

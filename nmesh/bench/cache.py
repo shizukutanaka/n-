@@ -90,10 +90,10 @@ def usable_cache(records: Mapping[str, BenchRecord]) -> BenchCache:
 
 
 def _legacy(value: object) -> BenchRecord | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    if not finite_number(value):
         return None
     tps = float(value)
-    if not math.isfinite(tps) or tps < 0:
+    if tps < 0:
         return None
     return BenchRecord(
         tps=tps,

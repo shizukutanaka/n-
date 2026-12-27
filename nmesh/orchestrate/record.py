@@ -10,7 +10,6 @@ configuration it was not measured on.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -330,9 +329,7 @@ def _count(value: object, limit: int | None = None) -> int | None:
 
 
 def _ratio(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if not math.isfinite(value) or not 0.0 <= value <= 1.0:
+    if not finite_number(value) or not 0.0 <= value <= 1.0:
         return None
     return float(value)
 
